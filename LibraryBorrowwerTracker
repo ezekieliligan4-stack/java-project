@@ -1,0 +1,369 @@
+import java.awt.*;
+import java.awt.event.*;
+
+public class LibraryBorrowerTracker {
+
+    TextField bookTitleField, borrowerIdField, borrowerNameField, numDaysField, searchField;
+    Checkbox  isReferenceOnly;
+
+    List activeList, bookInventoryList, returnHistoryList;
+
+    Label statusLabel;
+    Label totalIssuedLabel, totalReturnedLabel, currentActiveLabel;
+
+    int totalIssued   = 0;
+    int totalReturned = 0;
+
+    String[] bookTitles = {
+        "Introduction to Java",
+        "Introduction to Computing",
+        "History",
+        "Mathematics in Modern World",
+        "History",
+        "Panitikan",
+        "English"
+    };
+    int[] availableCopies = { 5, 5, 8, 8, 8, 6, 7 };
+
+    String[] borrowedBookTitle = new String[100];
+    String[] borrowerID        = new String[100];
+    String[] borrowerName      = new String[100];
+    String[] plannedDaysText   = new String[100];
+    String[] borrowType        = new String[100]; 
+    int[]    plannedDaysNum    = new int[100];
+    int[]    daysSinceIssued   = new int[100];
+    int      activeRecordCount = 0;
+
+    String[] returnHistory      = new String[500];
+    int      returnHistoryCount = 0;
+
+    String[] allLogEntries = new String[100];
+
+    public static void main(String[] args) {
+        new LibraryBorrowerTracker();
+    }
+
+    public LibraryBorrowerTracker() {
+        Frame window = new Frame("Library Borrower Tracker");
+        window.setSize(1200, 640);
+        window.setLayout(null);
+
+        window.addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) { System.exit(0); }
+        });
+
+        totalIssuedLabel = new Label("Issued: 0", Label.CENTER);
+        totalIssuedLabel.setBounds(0, 5, 400, 25);
+        window.add(totalIssuedLabel);
+
+        totalReturnedLabel = new Label("Returned: 0", Label.CENTER);
+        totalReturnedLabel.setBounds(400, 5, 400, 25);
+        window.add(totalReturnedLabel);
+
+        currentActiveLabel = new Label("Active: 0", Label.CENTER);
+        currentActiveLabel.setBounds(800, 5, 400, 25);
+        window.add(currentActiveLabel);
+
+
+        Label bookTitleLbl = new Label("Book Title:");
+        bookTitleLbl.setBounds(10, 45, 200, 20);
+        window.add(bookTitleLbl);
+
+        bookTitleField = new TextField();
+        bookTitleField.setBounds(10, 67, 245, 24);
+        window.add(bookTitleField);
+
+        Label borrowerIdLbl = new Label("Borrower ID:");
+        borrowerIdLbl.setBounds(10, 102, 200, 20);
+        window.add(borrowerIdLbl);
+
+        borrowerIdField = new TextField();
+        borrowerIdField.setBounds(10, 124, 245, 24);
+        window.add(borrowerIdField);
+
+        Label borrowerNameLbl = new Label("Borrower Name:");
+        borrowerNameLbl.setBounds(10, 159, 200, 20);
+        window.add(borrowerNameLbl);
+
+        borrowerNameField = new TextField();
+        borrowerNameField.setBounds(10, 181, 245, 24);
+        window.add(borrowerNameField);
+
+        Label numDaysLbl = new Label("Days to be Used:");
+        numDaysLbl.setBounds(10, 216, 200, 20);
+        window.add(numDaysLbl);
+
+        numDaysField = new TextField();
+        numDaysField.setBounds(10, 238, 245, 24);
+        window.add(numDaysField);
+
+        isReferenceOnly = new Checkbox("Reference Material / Overnight Only");
+        isReferenceOnly.setBounds(10, 275, 245, 24);
+        window.add(isReferenceOnly);
+
+        // ── BUTTONS ───────────────────────────────────────────────────────────
+        Button issueBtn  = new Button("Issue Book");
+        Button returnBtn = new Button("Return Book");
+        Button clearBtn  = new Button("Clear");
+        issueBtn.setBounds(10,  315, 78,  28);
+        returnBtn.setBounds(93, 315, 82,  28);
+        clearBtn.setBounds(180, 315, 75,  28);
+        window.add(issueBtn);
+        window.add(returnBtn);
+        window.add(clearBtn);
+
+        Label searchLbl = new Label("Search Log (name / ID / title):");
+        searchLbl.setBounds(280, 45, 280, 20);
+        window.add(searchLbl);
+
+        searchField = new TextField();
+        searchField.setBounds(280, 67, 280, 24);
+        window.add(searchField);
+
+        Label activeLogLbl = new Label("Active Records Log:");
+        activeLogLbl.setBounds(280, 97, 280, 20);
+        window.add(activeLogLbl);
+
+        activeList = new List();
+        activeList.setBounds(280, 117, 430, 410);
+        window.add(activeList);
+
+        Label inventoryLbl = new Label("Live 7-Book Inventory Status:");
+        inventoryLbl.setBounds(730, 45, 450, 20);
+        window.add(inventoryLbl);
+
+        bookInventoryList = new List();
+        bookInventoryList.setBounds(730, 67, 450, 220);
+        window.add(bookInventoryList);
+
+        Label historyLbl = new Label("Return History:");
+        historyLbl.setBounds(730, 300, 450, 20);
+        window.add(historyLbl);
+
+        returnHistoryList = new List();
+        returnHistoryList.setBounds(730, 322, 450, 205);
+        window.add(returnHistoryList);
+
+        statusLabel = new Label("", Label.CENTER);
+        statusLabel.setFont(new Font("Arial", Font.BOLD, 12));
+        statusLabel.setBounds(0, 600, 1200, 25);
+        window.add(statusLabel);
+
+        clearBtn.addActionListener(e -> { clearInputFields(); statusLabel.setText(""); });
+        issueBtn.addActionListener(e -> issueBook());
+        returnBtn.addActionListener(e -> returnBook());
+        searchField.addTextListener(e -> filterActiveLog());
+
+        refreshInventoryDisplay();
+        window.setLocationRelativeTo(null);
+        window.setVisible(true);
+    }
+
+    void refreshInventoryDisplay() {
+        bookInventoryList.removeAll();
+        for (int i = 0; i < bookTitles.length; i++) {
+            String status = (availableCopies[i] > 0)
+                ? "AVAILABLE (" + availableCopies[i] + " left)"
+                : "OUT OF STOCK";
+            bookInventoryList.add(bookTitles[i] + " -> " + status);
+        }
+    }
+
+    void issueBook() {
+         
+        String title   = bookTitleField.getText().trim();
+        String id      = borrowerIdField.getText().trim();
+        String name    = borrowerNameField.getText().trim();
+        String daysStr = numDaysField.getText().trim();
+
+        if (title.isEmpty() || id.isEmpty() || name.isEmpty() || daysStr.isEmpty()) {
+            showStatus("Error: Please complete all data fields.", Color.RED);
+            return;
+        }
+
+        int numDays;
+        try {
+            numDays = Integer.parseInt(daysStr);
+            if (numDays <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException ex) {
+            showStatus("Error: Days must be a positive whole number.", Color.RED);
+            return;
+        }
+
+        if (!id.matches("[0-9]+")) {
+            showStatus("Error: Borrower ID must contain numbers only.", Color.RED);
+            return;
+        }
+
+        for (int i = 0; i < activeRecordCount; i++) {
+            if (borrowerID[i].equalsIgnoreCase(id)) {
+                showStatus("Error: ID " + id + " already has an active borrowed book.", Color.RED);
+                return;
+            }
+        }
+
+        int bookIndex = -1;
+        for (int i = 0; i < bookTitles.length; i++) {
+            if (bookTitles[i].equalsIgnoreCase(title)) { bookIndex = i; break; }
+        }
+        if (bookIndex == -1 || availableCopies[bookIndex] <= 0) {
+            showStatus("Error: Book unavailable or not found.", Color.RED);
+            return;
+        }
+
+        availableCopies[bookIndex]--;
+        refreshInventoryDisplay();
+
+        String type  = isReferenceOnly.getState() ? "REF ONLY" : "REGULAR";
+        String entry = "[ACTIVE] ID: " + id
+                     + " | Name: " + name
+                     + " | Book: " + bookTitles[bookIndex]
+                     + " | Type: " + type
+                     + " | Days: " + daysStr;
+
+        borrowedBookTitle[activeRecordCount] = bookTitles[bookIndex];
+        borrowerID[activeRecordCount]        = id;
+        borrowerName[activeRecordCount]      = name;
+        plannedDaysText[activeRecordCount]   = daysStr;
+        borrowType[activeRecordCount]        = type;
+        plannedDaysNum[activeRecordCount]    = numDays;
+        daysSinceIssued[activeRecordCount]   = numDays;
+        allLogEntries[activeRecordCount]     = entry;
+        activeRecordCount++;
+
+        activeList.add(entry);
+        totalIssued++;
+        updateCounterLabels();
+        clearInputFields();
+        showStatus("Book issued successfully to " + name + "!", new Color(0, 128, 0));
+    }
+
+    void returnBook() {
+        int selectedRow = activeList.getSelectedIndex();
+        if (selectedRow == -1) {
+            showStatus("Error: Select an active row record first.", Color.RED);
+            return;
+        }
+
+        int realIndex = getRealIndex(selectedRow);
+        if (realIndex == -1) { showStatus("Error: Could not find record.", Color.RED); return; }
+
+        String bookBeingReturned = borrowedBookTitle[realIndex];
+        String returnerId        = borrowerID[realIndex];
+        String returnerName      = borrowerName[realIndex];
+        int    plannedDays       = plannedDaysNum[realIndex];
+
+        Dialog confirmDialog = new Dialog(new Frame(), "Return Confirmation", true);
+        confirmDialog.setLayout(null);
+        confirmDialog.setSize(360, 150);
+
+        Label question = new Label("Actual days used by " + returnerName + ":");
+        question.setBounds(20, 20, 320, 20);
+        confirmDialog.add(question);
+
+        TextField actualDaysInput = new TextField(String.valueOf(plannedDays));
+        actualDaysInput.setBounds(20, 50, 100, 24);
+        confirmDialog.add(actualDaysInput);
+
+        Button confirmBtn = new Button("Confirm Return");
+        Button cancelBtn  = new Button("Cancel");
+        confirmBtn.setBounds(20,  90, 150, 28);
+        cancelBtn.setBounds(180,  90, 80,  28);
+        confirmDialog.add(confirmBtn);
+        confirmDialog.add(cancelBtn);
+
+        final boolean[] wasConfirmed = {false};
+        confirmBtn.addActionListener(ev -> { wasConfirmed[0] = true; confirmDialog.dispose(); });
+        cancelBtn.addActionListener(ev -> confirmDialog.dispose());
+        confirmDialog.addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) { confirmDialog.dispose(); }
+        });
+        confirmDialog.setLocationRelativeTo(null);
+        confirmDialog.setVisible(true); 
+
+        if (!wasConfirmed[0]) return;
+
+        int actualDays;
+        try {
+            actualDays = Integer.parseInt(actualDaysInput.getText().trim());
+            if (actualDays <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException ex) {
+            showStatus("Error: Invalid actual days entered.", Color.RED);
+            return;
+        }
+
+        String historyEntry = "[RETURNED] ID: " + returnerId
+                            + " | Name: " + returnerName
+                            + " | Book: " + bookBeingReturned
+                            + " | Planned: " + plannedDays + "d"
+                            + " | Actual: " + actualDays + "d"
+                            + " | Status: Returned";
+        returnHistory[returnHistoryCount++] = historyEntry;
+        returnHistoryList.add(historyEntry);
+
+        activeList.remove(selectedRow);
+        for (int j = realIndex; j < activeRecordCount - 1; j++) {
+            borrowedBookTitle[j] = borrowedBookTitle[j + 1];
+            borrowerID[j]        = borrowerID[j + 1];
+            borrowerName[j]      = borrowerName[j + 1];
+            plannedDaysText[j]   = plannedDaysText[j + 1];
+            borrowType[j]        = borrowType[j + 1];
+            plannedDaysNum[j]    = plannedDaysNum[j + 1];
+            daysSinceIssued[j]   = daysSinceIssued[j + 1];
+            allLogEntries[j]     = allLogEntries[j + 1];
+        }
+        activeRecordCount--;
+
+        for (int j = 0; j < bookTitles.length; j++) {
+            if (bookTitles[j].equalsIgnoreCase(bookBeingReturned)) { availableCopies[j]++; break; }
+        }
+
+        refreshInventoryDisplay();
+        filterActiveLog();
+        showStatus("Book returned successfully!", Color.BLUE);
+
+        totalReturned++;
+        updateCounterLabels();
+    }
+
+    void filterActiveLog() {
+        String keyword = searchField.getText().trim().toLowerCase();
+        activeList.removeAll();
+        for (int i = 0; i < activeRecordCount; i++) {
+            if (keyword.isEmpty() || allLogEntries[i].toLowerCase().contains(keyword)) {
+                activeList.add(allLogEntries[i]);
+            }
+        }
+    }
+
+    int getRealIndex(int visibleRow) {
+        String keyword = searchField.getText().trim().toLowerCase();
+        int matchCount = 0;
+        for (int i = 0; i < activeRecordCount; i++) {
+            if (keyword.isEmpty() || allLogEntries[i].toLowerCase().contains(keyword)) {
+                if (matchCount == visibleRow) return i;
+                matchCount++;
+            }
+        }
+        return -1;
+    }
+
+    void updateCounterLabels() {
+        totalIssuedLabel.setText("Issued: "    + totalIssued);
+        totalReturnedLabel.setText("Returned: " + totalReturned);
+        currentActiveLabel.setText("Active: "   + activeRecordCount);
+    }
+
+    void clearInputFields() {
+        bookTitleField.setText("");
+        borrowerIdField.setText("");
+        borrowerNameField.setText("");
+        numDaysField.setText("");
+        isReferenceOnly.setState(false);
+    }
+
+    void showStatus(String message, Color color) {
+        statusLabel.setForeground(color);
+        statusLabel.setText(message);
+    }
+}
